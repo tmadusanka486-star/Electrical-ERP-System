@@ -2,6 +2,6 @@
   "version": 2,
   "regions": ["hnd1"],
   "rewrites": [
-    { "source": "/(.*)", "destination": "/api/index" }
+    { "source": "/(.*)", "destination": "/api/index?__vpath=/$1" }
   ]
 }
