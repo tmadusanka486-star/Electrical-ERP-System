@@ -1011,13 +1011,17 @@ def project_quotations():
 @app.route('/save_project_quotation', methods=['POST'])
 @requires_permission('projects')
 def save_project_quotation():
-    data = request.get_json()
-    pq_id = db.create_project_quotation(
-        data['project_name'], data['customer_name'], data['location'], 
-        data['project_type'], data['material_total'], data['labor_total'], 
-        data['discount'], data['grand_total'], data['items']
-    )
-    return jsonify({'success': True, 'pq_id': pq_id})
+    try:
+        data = request.get_json()
+        pq_id = db.create_project_quotation(
+            data['project_name'], data['customer_name'], data['location'], 
+            data['project_type'], data['material_total'], data['labor_total'], 
+            data['discount'], data['grand_total'], data['items']
+        )
+        return jsonify({'success': True, 'pq_id': pq_id})
+    except Exception as e:
+        print(f"Error saving project quotation: {e}")
+        return jsonify({'success': False, 'message': str(e)}), 500
 
 @app.route('/print_project_quotation/<int:pq_id>')
 @requires_permission('projects')

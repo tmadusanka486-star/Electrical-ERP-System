@@ -119,8 +119,8 @@ class Database:
         self.cursor.execute("CREATE TABLE IF NOT EXISTS users (id SERIAL PRIMARY KEY, username TEXT UNIQUE NOT NULL, password TEXT NOT NULL)")
         self.cursor.execute("CREATE TABLE IF NOT EXISTS quotations (id SERIAL PRIMARY KEY, customer_name TEXT, customer_phone TEXT, date_created TIMESTAMP DEFAULT CURRENT_TIMESTAMP, total_amount REAL, discount REAL DEFAULT 0, final_amount REAL)")
         self.cursor.execute("CREATE TABLE IF NOT EXISTS quotation_items (id SERIAL PRIMARY KEY, quotation_id INTEGER, product_id INTEGER, item_name TEXT, qty REAL, unit_price REAL, total_price REAL, FOREIGN KEY(quotation_id) REFERENCES quotations(id) ON DELETE CASCADE)")
-        self.cursor.execute("CREATE TABLE IF NOT EXISTS project_quotations (id SERIAL PRIMARY KEY, project_name TEXT NOT NULL, customer_name TEXT, location TEXT, date_created TIMESTAMP DEFAULT CURRENT_TIMESTAMP, estimated_cost REAL, subtotal REAL, discount REAL DEFAULT 0, final_total REAL)")
-        self.cursor.execute("CREATE TABLE IF NOT EXISTS pq_items (id SERIAL PRIMARY KEY, pq_id INTEGER, description TEXT NOT NULL, qty REAL, unit_price REAL, total_price REAL, FOREIGN KEY(pq_id) REFERENCES project_quotations(id) ON DELETE CASCADE)")
+        self.cursor.execute("CREATE TABLE IF NOT EXISTS project_quotations (id SERIAL PRIMARY KEY, project_name TEXT NOT NULL, customer_name TEXT, location TEXT, project_type TEXT, material_total REAL DEFAULT 0, labor_total REAL DEFAULT 0, discount REAL DEFAULT 0, grand_total REAL DEFAULT 0, date_created TIMESTAMP DEFAULT CURRENT_TIMESTAMP)")
+        self.cursor.execute("CREATE TABLE IF NOT EXISTS pq_items (id SERIAL PRIMARY KEY, pq_id INTEGER, item_type TEXT, description TEXT NOT NULL, qty REAL, unit_price REAL, total_price REAL, FOREIGN KEY(pq_id) REFERENCES project_quotations(id) ON DELETE CASCADE)")
         self.cursor.execute("CREATE TABLE IF NOT EXISTS project_payments (id SERIAL PRIMARY KEY, project_id INTEGER, amount REAL, date_added TIMESTAMP DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY(project_id) REFERENCES projects(id))")
         
         # Add Indexes for performance
@@ -442,13 +442,22 @@ class Database:
     def get_quotation_items(self, q_id):
         self.cursor.execute("SELECT qi.id, qi.quotation_id, qi.product_id, qi.item_name, qi.qty, qi.unit_price, qi.total_price, qi.shop_id, qi.branch_id, p.warranty_months, p.brand, p.model FROM quotation_items qi LEFT JOIN products p ON qi.product_id = p.id WHERE qi.quotation_id=%s AND qi.shop_id=%s AND qi.branch_id=%s", (q_id, self.shop_id, self.branch_id))
         return self.cursor.fetchall()
-    def create_project_quotation(self, proj_name, customer, location, items, discount=0):
-        sub = sum(i['price'] * i['qty'] for i in items)
-        f = sub - float(discount)
-        self.cursor.execute("INSERT INTO project_quotations (shop_id, branch_id, project_name, customer_name, location, subtotal, discount, final_total) VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING id", (self.shop_id, self.branch_id, proj_name, customer, location, sub, float(discount), f))
+    def create_project_quotation(self, proj_name, customer, location, project_type, material_total, labor_total, discount, grand_total, items):
+        self.cursor.execute(
+            "INSERT INTO project_quotations (shop_id, branch_id, project_name, customer_name, location, project_type, material_total, labor_total, discount, grand_total) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id",
+            (self.shop_id, self.branch_id, proj_name, customer, location, project_type, float(material_total or 0), float(labor_total or 0), float(discount or 0), float(grand_total or 0))
+        )
         pq_id = self.cursor.fetchone()[0]
         for i in items:
-            self.cursor.execute("INSERT INTO pq_items (shop_id, branch_id, pq_id, description, qty, unit_price, total_price) VALUES (%s, %s, %s, %s, %s, %s, %s)", (self.shop_id, self.branch_id, pq_id, i['name'], i['qty'], i['price'], i['price']*i['qty']))
+            item_type = i.get('type', 'Material')
+            desc = i.get('desc') or i.get('name', '')
+            qty = float(i.get('qty', 0))
+            price = float(i.get('price', 0))
+            total = float(i.get('total', qty * price))
+            self.cursor.execute(
+                "INSERT INTO pq_items (shop_id, branch_id, pq_id, item_type, description, qty, unit_price, total_price) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+                (self.shop_id, self.branch_id, pq_id, item_type, desc, qty, price, total)
+            )
         return pq_id
     def get_all_project_quotations(self):
         self.cursor.execute("SELECT * FROM project_quotations WHERE shop_id=%s AND branch_id=%s ORDER BY id DESC", (self.shop_id, self.branch_id))
