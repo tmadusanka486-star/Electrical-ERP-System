@@ -206,6 +206,9 @@ def require_login():
 
 @app.errorhandler(Exception)
 def handle_exception(e):
+    from werkzeug.exceptions import HTTPException
+    if isinstance(e, HTTPException):
+        return e
     import traceback
     error_trace = traceback.format_exc()
     return f"<h1>App Crashed (500)</h1><pre>{error_trace}</pre>", 500
